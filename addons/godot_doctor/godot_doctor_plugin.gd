@@ -69,6 +69,9 @@ var _active_reporter: GodotDoctorValidationReporter
 ## Only created when the editor signals readiness or a fallback timer fires.
 var _cli_thread: Thread
 
+## True once the CLI run has been queued on the main thread.
+var _cli_run_started: bool = false
+
 ## Tracks whether the plugin is currently exiting the scene tree.
 ## Used to avoid blocking teardown joins that can deadlock in CLI mode.
 var _is_exiting_tree: bool = false
@@ -194,7 +197,7 @@ func _exit_tree():
 	# This avoids the deadlock that would occur if we tried to use a thread here
 	# (main thread blocked on wait_to_finish while the thread needs main thread
 	# for physics node instantiation).
-	if _run_mode == RunMode.CLI and _cli_thread == null:
+	if _run_mode == RunMode.CLI and not _cli_run_started:
 		GodotDoctorNotifier.print_debug(
 			"CLI thread was never started. Running validation synchronously...", self
 		)
@@ -630,12 +633,15 @@ func _set_window_layout(_configuration: ConfigFile) -> void:
 ## Starts the CLI runner thread if it hasn't been started yet,
 ## and kicks off the quit fallback timer.
 func _start_cli_thread() -> void:
-	if _cli_thread != null:
+	if _cli_run_started:
 		# Already started (e.g., by _set_window_layout or fallback timer). Nothing to do.
 		return
-	GodotDoctorNotifier.print_debug("Starting CLI runner thread...", self)
-	_cli_thread = Thread.new()
-	_cli_thread.start(_active_runner.run)
+	_cli_run_started = true
+	GodotDoctorNotifier.print_debug("Starting CLI runner on the main thread...", self)
+	# Run on the main thread, not a worker Thread. The runner instantiates and frees scene
+	# nodes; off the main thread that races the main loop's flush of deferred calls those
+	# nodes queue (e.g. TextEdit's _update_scrollbars), which crashes the engine (#72).
+	_active_runner.run.call_deferred()
 	_start_cli_quit_fallback_timer()
 
 

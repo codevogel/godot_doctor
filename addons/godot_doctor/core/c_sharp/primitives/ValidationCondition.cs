@@ -355,8 +355,7 @@ public class ValidationCondition
 	)
 		where T : GodotObject
 	{
-		var attr =
-			typeof(T).GetCustomAttribute<ScriptPathAttribute>()
+		var attr = typeof(T).GetCustomAttribute<ScriptPathAttribute>()
 			?? throw new InvalidOperationException(
 				$"{typeof(T).Name} has no [ScriptPath] attribute. Ensure it is a Godot-registered C# class."
 			);
